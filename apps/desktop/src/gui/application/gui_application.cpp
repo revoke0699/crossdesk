@@ -7567,11 +7567,15 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
     float safe_height = target_size.height / scale;
     LogicalRect available{};
     bool found = false;
-    // Keep the reachability threshold at 60 physical pixels.
-    const float edge = 60 / scale;
+    // Keep the reachability threshold at 60 physical pixels of the display.
     const auto displays = DesktopDisplays();
     for (size_t i = 0; i < displays.size(); ++i) {
       const auto bounds = DisplayLogicalRect(displays[i], displays[i].usable);
+#if defined(__APPLE__)
+      const float edge = 60 / scale;
+#else
+      const float edge = 60 / displays[i].scale;
+#endif
       if (i == 0) available = bounds;
       if (position->x < bounds.x + bounds.w - edge &&
           position->x + safe_width > bounds.x + edge &&
