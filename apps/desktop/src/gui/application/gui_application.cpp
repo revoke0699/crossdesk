@@ -1059,6 +1059,9 @@ void DragWindow(WindowHandle& component, int phase, float mouse_x,
 // coordinates are physical: each display keeps its physical origin and is
 // scaled from it by its own scale, so logical display areas never overlap.
 constexpr int kWindowRestoreTimeoutTicks = 120;
+// Moving a window across displays updates its scale and size in separate
+// steps. Wait for both before treating the size as a mismatch.
+constexpr int kWindowScaleSettleTicks = 30;
 
 struct DesktopDisplay {
   SDL_Rect bounds{}, usable{};
@@ -1255,6 +1258,8 @@ struct GuiApplication::SlintUi {
   gallery::WindowState connection_window, gallery_window;
   gallery::FullscreenTransition gallery_transition;
   int restore_ticks[2] = {};
+  float observed_scale[2] = {};
+  int scale_settle_ticks[2] = {};
   bool gallery_shown = false;
   std::optional<slint::PhysicalSize> observed_gallery_size;
   struct Preview {
@@ -7609,7 +7614,11 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
     return;
   }
   const bool normal_restored = placement.NormalSizeRestored(current_size, target_size);
-  if (!normal_restored) window.set_size(target_size);
+  // A logical size stays correct if the display scale changes before the
+  // request is applied.
+  if (!normal_restored)
+    window.set_size(slint::LogicalSize(slint::Size<float>{
+        target_size.width / scale, target_size.height / scale}));
   // A position that cannot settle (for example across displays with different
   // scales) must not keep moving the window after the restore timed out.
   if (restore_position &&
@@ -7661,7 +7670,15 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
   const auto logical_position =
       DesktopLogicalPosition(window.position(), window.scale_factor());
   if (!placement.Restoring()) ui_->restore_ticks[gallery_window] = 0;
-  if (!transitioning && placement.RecoverSizeMismatch(wall_mode, logical_position, current_size,
+  auto& observed_scale = ui_->observed_scale[gallery_window];
+  auto& settle_ticks = ui_->scale_settle_ticks[gallery_window];
+  if (observed_scale != window.scale_factor()) {
+    if (observed_scale > 0) settle_ticks = kWindowScaleSettleTicks;
+    observed_scale = window.scale_factor();
+  }
+  const bool scale_settling = settle_ticks > 0;
+  if (scale_settling) --settle_ticks;
+  if (!transitioning && !scale_settling && placement.RecoverSizeMismatch(wall_mode, logical_position, current_size,
                                  window.scale_factor(), window.is_visible(),
                                  window.is_minimized(), fullscreen, maximized,
                                  compact_height, compact_width)) {
@@ -7687,7 +7704,8 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
       LOG_INFO("DeskHub window restored: {}; client={}x{} scale={} fullscreen={} maximized={}",
                wall_mode ? "wall" : "connection", current_size.width,
                current_size.height, window.scale_factor(), fullscreen, maximized);
-  } else if (window.is_visible() && !window.is_minimized() && !transitioning) {
+  } else if (window.is_visible() && !window.is_minimized() && !transitioning &&
+             !scale_settling) {
     placement.Observe(wall_mode, logical_position, current_size, window.scale_factor(),
                       fullscreen, maximized, compact_height, compact_width);
   }
