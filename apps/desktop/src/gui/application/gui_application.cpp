@@ -7708,10 +7708,14 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
       LOG_INFO("DeskHub window restored: {}; client={}x{} scale={} fullscreen={} maximized={}",
                wall_mode ? "wall" : "connection", current_size.width,
                current_size.height, window.scale_factor(), fullscreen, maximized);
-  } else if (window.is_visible() && !window.is_minimized() && !transitioning &&
-             !scale_settling) {
-    placement.Observe(wall_mode, logical_position, current_size, window.scale_factor(),
-                      fullscreen, maximized, compact_height, compact_width);
+  } else if (window.is_visible() && !window.is_minimized() && !transitioning) {
+    if (scale_settling)
+      placement.ObservePosition(wall_mode, logical_position, fullscreen,
+                                maximized);
+    else
+      placement.Observe(wall_mode, logical_position, current_size,
+                        window.scale_factor(), fullscreen, maximized,
+                        compact_height, compact_width);
   }
 }
 

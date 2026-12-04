@@ -46,6 +46,13 @@ struct WindowState {
     }
   }
 
+  // The size can lag a scale change; the position is valid on its own.
+  void ObservePosition(bool wall, slint::LogicalPosition position,
+                       bool fullscreen, bool maximized) {
+    if (Restoring() || (wall && (fullscreen || maximized))) return;
+    (wall ? wall_position : connection_position) = position;
+  }
+
   bool RecoverSizeMismatch(bool wall, slint::LogicalPosition position,
                          slint::PhysicalSize size, float scale, bool visible,
                          bool minimized, bool fullscreen, bool maximized,
